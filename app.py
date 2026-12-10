@@ -72,14 +72,14 @@ def index():
 
     # 7. Render GUI
     return gui.render_ecograb_page(
-    departments=classifier.VALID_DEPARTMENTS,
-    categories=classifier.VALID_CATEGORIES,
-    conditions=classifier.VALID_CONDITIONS,
-    stats=stats,
-    error=error,
-    result=result,
-    form_data=form_data
-)
+        departments=classifier.VALID_DEPARTMENTS,
+        categories=classifier.VALID_CATEGORIES,
+        conditions=classifier.VALID_CONDITIONS,
+        stats=stats,
+        error=error,
+        result=result,
+        form_data=form_data
+    )
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)

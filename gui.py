@@ -9,14 +9,16 @@ def _esc(value):
 
 
 def _render_options(items, selected_value="", placeholder="-- Select --"):
-    """Build <option> tags from a list/tuple of values or (code, label) pairs."""
+    """Build <option> tags from a dict, list/tuple of values, or (code, label) pairs."""
     options_html = [f'<option value="">{_esc(placeholder)}</option>']
     if not items:
         return "\n".join(options_html)
 
-    for item in items:
+    iterable = items.items() if isinstance(items, dict) else items
+
+    for item in iterable:
         if isinstance(item, (list, tuple)) and len(item) >= 2:
-            val, label = str(item[0]), str(item[1])
+            val, label = str(item[0]), f"{item[0]} — {item[1]}"
         else:
             val, label = str(item), str(item)
 
@@ -54,10 +56,12 @@ def _render_result_card(result):
     raw_status = str(result.get("status", "")).lower()
     raw_color = str(result.get("color", "")).lower()
 
-    if "non" in raw_status or "general" in raw_status or "red" in raw_color:
+    if "not" in raw_status or "non" in raw_status or "general" in raw_status or "red" in raw_color:
         card_class = "result-card result-danger"
-    elif "rinse" in raw_status or "clean" in raw_status or "amber" in raw_color or "yellow" in raw_color:
+    elif "rinse" in raw_status or "prep" in raw_status or "amber" in raw_color or "yellow" in raw_color:
         card_class = "result-card result-warning"
+    elif "e-waste" in raw_status or "blue" in raw_color:
+        card_class = "result-card result-info"
     else:
         card_class = "result-card result-success"
 
@@ -94,24 +98,67 @@ def _render_company_stats(stats):
     if not stats or not isinstance(stats, dict):
         return ""
 
-    # Flexible key lookup in case stats uses slightly different dictionary keys
     total_logs = stats.get("total_logs", stats.get("count", stats.get("logs", 0)))
-    total_weight = stats.get("total_weight", stats.get("weight", 0))
-    total_co2 = stats.get("total_co2", stats.get("total_co2_saved", stats.get("co2_saved", 0)))
+    total_weight = stats.get("recycled_kg", stats.get("total_weight", stats.get("weight", 0)))
+    total_co2 = stats.get("total_co2_saved", stats.get("total_co2", stats.get("co2_saved", 0)))
 
     return f"""
-    <section class="summary-strip">
+    <section class="summary-strip" aria-label="Overall Office Recycling Contribution">
       <div class="summary-item">
         <span>Total Items Logged</span>
         <strong>{_esc(total_logs)}</strong>
       </div>
       <div class="summary-item">
-        <span>Total Waste Weight</span>
+        <span>Total Waste Diverted</span>
         <strong>{_esc(total_weight)} kg</strong>
       </div>
       <div class="summary-item">
         <span>Total CO₂ Saved</span>
         <strong class="co2-value">{_esc(total_co2)} kg</strong>
+      </div>
+    </section>
+    """
+
+
+def _render_recent_logs(stats):
+    if not stats or not isinstance(stats, dict):
+        return ""
+    recent_logs = stats.get("recent_logs", [])
+    if not recent_logs:
+        return ""
+
+    rows_html = []
+    for row in recent_logs:
+        rows_html.append(f"""
+        <tr>
+          <td>{_esc(row['employee_name'])}</td>
+          <td>{_esc(row['department_code'])}</td>
+          <td>{_esc(row['category_code'])}</td>
+          <td>{_esc(row['weight_kg'])} kg</td>
+          <td>{_esc(row['classification_status'])}</td>
+          <td>{_esc(row['logged_at'])}</td>
+        </tr>
+        """)
+
+    return f"""
+    <section class="form-card">
+      <h2 class="form-title">Recent Office Logs</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Dept</th>
+              <th>Category</th>
+              <th>Weight</th>
+              <th>Classification</th>
+              <th>Timestamp</th>
+            </tr>
+          </thead>
+          <tbody>
+            {"".join(rows_html)}
+          </tbody>
+        </table>
       </div>
     </section>
     """
@@ -141,13 +188,14 @@ def render_ecograb_page(
     error_html = _render_error_banner(error)
     result_html = _render_result_card(result)
     stats_html = _render_company_stats(stats)
+    recent_logs_html = _render_recent_logs(stats)
 
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EcoGrab V2 — Smart Office Waste Classifier</title>
+  <title>GreenLedger — Smart Office Waste Classifier</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -155,6 +203,7 @@ def render_ecograb_page(
     :root {{
       --bg-canvas: #F5F8F6;
       --bg-surface: #FFFFFF;
+      --bg-subtle: #F8FAFC;
       --border-subtle: #E2E8F0;
       --brand-primary: #15803D;
       --brand-hover: #166534;
@@ -164,6 +213,22 @@ def render_ecograb_page(
       --text-main: #0F172A;
       --text-muted: #475569;
       --text-subtle: #94A3B8;
+      --card-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    }}
+
+    body.dark-theme {{
+      --bg-canvas: #0B1120;
+      --bg-surface: #1E293B;
+      --bg-subtle: #0F172A;
+      --border-subtle: #334155;
+      --brand-primary: #22C55E;
+      --brand-hover: #16A34A;
+      --brand-tint: rgba(34, 197, 94, 0.16);
+      --accent-teal: #2DD4BF;
+      --text-main: #F8FAFC;
+      --text-muted: #CBD5E1;
+      --text-subtle: #64748B;
+      --card-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
     }}
 
     * {{
@@ -178,12 +243,18 @@ def render_ecograb_page(
       color: var(--text-main);
       min-height: 100vh;
       line-height: 1.5;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }}
 
     .navbar {{
       background-color: var(--bg-surface);
       border-bottom: 1px solid var(--border-subtle);
-      padding: 16px 32px;
+      padding: 16px 24px;
+    }}
+
+    .navbar-inner {{
+      max-width: 880px;
+      margin: 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -207,6 +278,7 @@ def render_ecograb_page(
       justify-content: center;
       font-size: 20px;
       font-weight: 700;
+      flex-shrink: 0;
     }}
 
     .brand-title-row {{
@@ -236,15 +308,22 @@ def render_ecograb_page(
       color: var(--text-muted);
     }}
 
-    .initiative-tag {{
-      font-size: 12px;
+    .theme-toggle {{
+      font-size: 12.5px;
       font-weight: 600;
-      color: var(--accent-teal);
-      background: #F0FDFA;
-      border: 1px solid #CCFBF1;
-      padding: 6px 12px;
+      color: var(--text-main);
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      padding: 8px 14px;
       border-radius: 999px;
+      cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }}
+
+    .theme-toggle:hover {{
+      border-color: var(--brand-primary);
     }}
 
     .container {{
@@ -269,11 +348,12 @@ def render_ecograb_page(
       padding: 14px 16px;
       font-size: 12.5px;
       color: var(--text-muted);
+      box-shadow: var(--card-shadow);
     }}
 
     .summary-item strong {{
       display: block;
-      font-size: 17px;
+      font-size: 18px;
       color: var(--text-main);
       margin-top: 2px;
     }}
@@ -288,26 +368,34 @@ def render_ecograb_page(
       font-size: 14px;
     }}
 
+    body.dark-theme .error-banner {{
+      background-color: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #FCA5A5;
+    }}
+
     .result-card {{
       border-radius: 16px;
       padding: 22px 24px;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
+      box-shadow: var(--card-shadow);
     }}
 
     .result-success {{
       background-color: #F0FDF4;
       border: 1px solid #86EFAC;
-      border-left: 5px solid var(--brand-primary);
+      border-left: 5px solid #15803D;
+      color: #0F172A;
     }}
 
     .result-success .result-status {{
-      color: var(--brand-primary);
+      color: #15803D;
     }}
 
     .result-warning {{
       background-color: #FFFBEB;
       border: 1px solid #FDE68A;
       border-left: 5px solid #D97706;
+      color: #0F172A;
     }}
 
     .result-warning .result-status {{
@@ -318,10 +406,62 @@ def render_ecograb_page(
       background-color: #FEF2F2;
       border: 1px solid #FECACA;
       border-left: 5px solid #DC2626;
+      color: #0F172A;
     }}
 
     .result-danger .result-status {{
       color: #B91C1C;
+    }}
+
+    .result-info {{
+      background-color: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      border-left: 5px solid #2563EB;
+      color: #0F172A;
+    }}
+
+    .result-info .result-status {{
+      color: #1D4ED8;
+    }}
+
+    body.dark-theme .result-success {{
+      background-color: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: #F8FAFC;
+    }}
+
+    body.dark-theme .result-success .result-status {{
+      color: #4ADE80;
+    }}
+
+    body.dark-theme .result-warning {{
+      background-color: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #F8FAFC;
+    }}
+
+    body.dark-theme .result-warning .result-status {{
+      color: #FBBF24;
+    }}
+
+    body.dark-theme .result-danger {{
+      background-color: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #F8FAFC;
+    }}
+
+    body.dark-theme .result-danger .result-status {{
+      color: #F87171;
+    }}
+
+    body.dark-theme .result-info {{
+      background-color: rgba(59, 130, 246, 0.14);
+      border-color: rgba(59, 130, 246, 0.4);
+      color: #F8FAFC;
+    }}
+
+    body.dark-theme .result-info .result-status {{
+      color: #60A5FA;
     }}
 
     .result-header {{
@@ -340,13 +480,21 @@ def render_ecograb_page(
 
     .timestamp {{
       font-size: 12px;
-      color: var(--text-muted);
+      color: #475569;
+    }}
+
+    body.dark-theme .timestamp {{
+      color: #94A3B8;
     }}
 
     .disposal-text {{
       font-size: 14.5px;
-      color: var(--text-main);
+      color: #0F172A;
       margin-bottom: 16px;
+    }}
+
+    body.dark-theme .disposal-text {{
+      color: #F8FAFC;
     }}
 
     .stats-row {{
@@ -380,7 +528,7 @@ def render_ecograb_page(
       border: 1px solid var(--border-subtle);
       border-radius: 16px;
       padding: 28px;
-      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+      box-shadow: var(--card-shadow);
     }}
 
     .form-title {{
@@ -425,7 +573,7 @@ def render_ecograb_page(
       border-radius: 10px;
       font-size: 14px;
       color: var(--text-main);
-      background-color: var(--bg-surface);
+      background-color: var(--bg-subtle);
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }}
 
@@ -436,7 +584,7 @@ def render_ecograb_page(
     input:focus, select:focus {{
       outline: none;
       border-color: var(--brand-primary);
-      box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.12);
+      box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.15);
     }}
 
     .submit-btn {{
@@ -461,11 +609,33 @@ def render_ecograb_page(
       transform: scale(0.995);
     }}
 
+    .table-wrap {{
+      overflow-x: auto;
+    }}
+
+    table {{
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }}
+
+    th, td {{
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+    }}
+
+    th {{
+      background-color: var(--bg-subtle);
+      color: var(--text-muted);
+      font-weight: 600;
+    }}
+
     @media (max-width: 640px) {{
       .form-grid, .stats-row, .summary-strip {{
         grid-template-columns: 1fr;
       }}
-      .navbar {{
+      .navbar-inner {{
         flex-direction: column;
         align-items: flex-start;
       }}
@@ -474,17 +644,21 @@ def render_ecograb_page(
 </head>
 <body>
   <header class="navbar">
-    <div class="brand-group">
-      <div class="brand-icon">♻</div>
-      <div>
-        <div class="brand-title-row">
-          <h1 class="brand-title">EcoGrab</h1>
-          <span class="version-badge">V2</span>
+    <div class="navbar-inner">
+      <div class="brand-group">
+        <div class="brand-icon">♻</div>
+        <div>
+          <div class="brand-title-row">
+            <h1 class="brand-title">GreenLedger</h1>
+            <span class="version-badge">Live</span>
+          </div>
+          <p class="brand-subtitle">Smart Office Waste Classifier &amp; Recycling Logger</p>
         </div>
-        <p class="brand-subtitle">Smart Office Waste Classifier &amp; Recycling Logger</p>
       </div>
+      <button type="button" id="themeToggle" class="theme-toggle" onclick="toggleTheme()">
+        Dark Mode
+      </button>
     </div>
-    <span class="initiative-tag">Sustainable Society Initiative</span>
   </header>
 
   <main class="container">
@@ -510,8 +684,8 @@ def render_ecograb_page(
           </div>
 
           <div class="form-group">
-            <label for="department_code">Department / Team Code</label>
-            <select id="department_code" name="department_code">
+            <label for="department_code">Department / Team Code <span class="req">*</span></label>
+            <select id="department_code" name="department_code" required>
               {dept_options}
             </select>
           </div>
@@ -547,7 +721,31 @@ def render_ecograb_page(
         <button type="submit" class="submit-btn">Classify &amp; Save Waste Log</button>
       </form>
     </section>
+
+    {recent_logs_html}
   </main>
+
+  <script>
+    function applyTheme(theme) {{
+      const btn = document.getElementById("themeToggle");
+      if (theme === "dark") {{
+        document.body.classList.add("dark-theme");
+        btn.textContent = "Light Mode";
+      }} else {{
+        document.body.classList.remove("dark-theme");
+        btn.textContent = "Dark Mode";
+      }}
+    }}
+
+    function toggleTheme() {{
+      const isDark = document.body.classList.contains("dark-theme");
+      const nextTheme = isDark ? "light" : "dark";
+      localStorage.setItem("greenledger_theme", nextTheme);
+      applyTheme(nextTheme);
+    }}
+
+    applyTheme(localStorage.getItem("greenledger_theme") || "light");
+  </script>
 </body>
 </html>
 """

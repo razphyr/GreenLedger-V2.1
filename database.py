@@ -1,7 +1,7 @@
 import sqlite3
 from datetime import datetime
 
-DB_NAME = "ecograb.db"
+DB_NAME = "greenledger.db"
 
 # CO2e saved (kg CO2 per kg recycled) for company impact stats
 CO2_FACTORS = {
@@ -24,7 +24,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS waste_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             employee_name TEXT NOT NULL,
-            department_code TEXT,
+            department_code TEXT NOT NULL,
             category_code TEXT NOT NULL,
             weight_kg REAL NOT NULL,
             waste_condition TEXT NOT NULL,
@@ -59,7 +59,7 @@ def save_waste_log(employee_name, department_code, category_code, weight_kg,
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         employee_name,
-        department_code if department_code else "N/A",
+        department_code,
         category_code,
         weight_kg,
         waste_condition,
